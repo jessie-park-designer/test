@@ -94,6 +94,11 @@
     font-size: 11px;
     box-shadow: 0 2px 8px rgba(0,0,0,0.1);
     z-index: 100;
+    white-space: pre-wrap;
+    font-family: inherit;
+    word-break: break-all;
+    max-height: 240px;
+    overflow-y: auto;
   }
   .toast.error { background: #fee; color: #c00; border: 1px solid #fcc; }
   .toast.success { background: #efe; color: #060; border: 1px solid #cfc; }
@@ -105,6 +110,27 @@
     cursor: pointer;
   }
   .link:hover { text-decoration: underline; }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+  }
+  .modal {
+    background: var(--figma-color-bg);
+    border: 1px solid var(--figma-color-border);
+    border-radius: 6px;
+    padding: 16px;
+    max-width: 320px;
+    width: calc(100% - 32px);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+  }
+  .modal-title { font-size: 12px; font-weight: 600; margin-bottom: 8px; }
+  .modal-body { font-size: 11px; line-height: 1.5; margin-bottom: 12px; white-space: pre-line; }
+  .modal-actions { display: flex; gap: 6px; justify-content: flex-end; }
 </style>
 </head>
 <body>
@@ -115,8 +141,11 @@
 <h3>1. Variable 데이터 (JSON array)</h3>
 <textarea id="data" placeholder='[{"id": "screenName/component/name", "kr": "한국어", "cn": "中文"}, ...]'></textarea>
 <div class="helper">
+  <a class="link" id="extract">선택한 화면에서 추출</a>
+  &nbsp;·&nbsp;
   <a class="link" id="load-sample">샘플 데이터 로드</a>
 </div>
+<div class="helper" id="extract-report" style="display: none;"></div>
 
 <h3>2. Scope</h3>
 <div class="radio-group">
@@ -141,7 +170,13 @@
 </div>
 <button class="btn" id="unbind">기존 바인딩 해제 실행</button>
 
-<h3>5. Dry Run</h3>
+<h3>5. 기존 변수로 자동 바인딩 (선택)</h3>
+<div class="helper" style="margin-bottom: 8px;">
+  scope 내 텍스트 중, 'App Strings'에 동일 KR이 있는 변수와 자동 매칭하여 바인딩. 새 변수 생성 안 함.
+</div>
+<button class="btn" id="bind-existing">기존 변수 매칭 바인딩 실행</button>
+
+<h3>6. Dry Run</h3>
 <button class="btn btn-primary" id="dry-run">Dry run 실행</button>
 
 <div id="report-area" style="display: none; margin-top: 12px;">
@@ -163,22 +198,20 @@
 
 <div id="toast" class="toast" style="display: none;"></div>
 
+<div id="modal-root"></div>
+
 <script>
 // === Sample data (embedded) ===
-const SAMPLE_DATA = [{"id":"QR Guide List/title","kr":"QR코드가 어디 있나요?","cn":"QR码在哪里？"},{"id":"QR Guide List/cta_confirm","kr":"확인","cn":"确认"},{"id":"QR Guide/step1_desc","kr":"도어락의 실내측 하단 커버를 아래쪽으로 밀어 분리해주세요.","cn":"请向下推动门锁室内侧下方盖板将其分离。"},{"id":"QR Guide/step2_desc","kr":"하단에 부착된 QR코드 스티커를 확인 후 스캔해주세요.","cn":"请确认下方贴附的QR码贴纸后进行扫描。"},{"id":"QR Scan/title","kr":"QR코드 스캔하기","cn":"扫描QR码"},{"id":"QR Scan/help","kr":"QR코드가 어디 있나요?","cn":"QR码在哪里？"},{"id":"QR Scan/cta_other","kr":"다른 방법으로 추가","cn":"通过其他方式添加"},{"id":"Detect Device/title","kr":"기기를 연결할까요?","cn":"是否连接设备？"},{"id":"Detect Device/subtitle","kr":"Wi-Fi 환경에서 사용을 권장합니다","cn":"建议在Wi-Fi环境下使用"},{"id":"Detect Device/cta_add","kr":"기기 추가","cn":"添加设备"},{"id":"Permission/title","kr":"기기를 추가하기 위해
-권한을 허용해주세요","cn":"为添加设备
-请允许相关权限"},{"id":"Permission/camera_label","kr":"카메라","cn":"摄像头"},{"id":"Permission/camera_desc","kr":"기기의 QR 코드를 스캔하려면 카메라 권한을 허용해주세요","cn":"扫描设备QR码需允许摄像头权限"},{"id":"Permission/bluetooth_label","kr":"블루투스","cn":"蓝牙"},{"id":"Permission/bluetooth_desc","kr":"주변 기기를 찾으려면 블루투스 권한을 허용해주세요","cn":"查找周边设备需允许蓝牙权限"},{"id":"Permission/cta_continue","kr":"계속","cn":"继续"},{"id":"Permission-OS/alert_title","kr":"Zigbang Smart Home' 에 카메라 접근 권한이 필요합니다.","cn":"\"Zigbang Smart Home\"需要访问摄像头的权限。"},{"id":"Permission-OS/alert_body","kr":"기기를 추가하려면 Zigbang Smart Home 앱의 카메라 권한을 허용해주세요.","cn":"添加设备需允许Zigbang Smart Home应用的摄像头权限。"},{"id":"Permission-OS/btn_deny","kr":"허용 안함","cn":"不允许"},{"id":"Permission-OS/btn_allow","kr":"허용","cn":"允许"},{"id":"Register mode guide/title","kr":"등록 모드 전환하기","cn":"切换到注册模式"},{"id":"Register mode guide/desc","kr":"문을 닫은 상태에서 뒷면 하단에 있는 모듈 커버를 열고 [등록] 버튼을 5초간 눌러주세요.","cn":"关门状态下打开背面下方的模块盖，长按[注册]按钮5秒。"},{"id":"Register mode guide/hint","kr":"등록 모드가 감지되면 다음 화면으로 넘어갑니다","cn":"检测到注册模式后将进入下一画面"},{"id":"Reset guide/title","kr":"공장 초기화가 필요합니다","cn":"需进行恢复出厂设置"},{"id":"Reset guide/desc","kr":"최초 등록 시 공장 초기화를 진행해야 합니다. 문이 열린 상태에서 핀으로 리셋 버튼을 5초간 눌러주세요.","cn":"首次注册时需进行恢复出厂设置。开门状态下用针长按重置按钮5秒。"},{"id":"Reset guide/cta_confirm","kr":"확인","cn":"确认"},{"id":"Wifi Connect/title","kr":"기기에서 Wi-Fi를 연결하세요.","cn":"请在设备上连接Wi-Fi。"},{"id":"Wifi Connect/notification","kr":"해당 기기는 2.4G Wi-Fi로 설정된 경우에만 사용할 수 있습니다.","cn":"该设备仅支持设置为2.4G Wi-Fi时使用。"},{"id":"Wifi Connect/section_recommended","kr":"추천 네트워크","cn":"推荐网络"},{"id":"Wifi Connect/section_network","kr":"네트워크","cn":"网络"},{"id":"Wifi Connect/refresh","kr":"새로 고침","cn":"刷新"},{"id":"Wifi Connect-Password/warning","kr":"Wi-Fi 신호가 약하면 배터리 소모가 증가합니다. 신호 강도 2칸 이상의 Wi-Fi 연결을 권장합니다.","cn":"Wi-Fi信号较弱时会增加电池消耗，建议连接信号强度2格以上的Wi-Fi。"},{"id":"Wifi Connect-Password/sheet_title","kr":"비밀번호 입력","cn":"输入密码"},{"id":"Wifi Connect-Password/cta_continue","kr":"계속","cn":"继续"},{"id":"Wifi Connect-Error/snackbar","kr":"연결에 실패했습니다. Wi-Fi 비밀번호를 다시 확인해주세요.","cn":"连接失败。请重新确认Wi-Fi密码。"},{"id":"Adding/title","kr":"기기 등록 중","cn":"设备注册中"},{"id":"Adding/hint","kr":"도중에 앱을 종료해도 작업은 계속 진행됩니다","cn":"即使中途关闭应用，操作仍会继续"},{"id":"Add Success/title","kr":"기기가 성공적으로 추가되었습니다!","cn":"设备已成功添加！"},{"id":"Add Success/label_name","kr":"기기 이름","cn":"设备名称"},{"id":"Add Success/cta_done","kr":"완료","cn":"完成"},{"id":"Time Out/title","kr":"기기 등록에 실패했습니다","cn":"设备注册失败"},{"id":"Time Out/desc","kr":"등록 가능 시간이 초과되었습니다.
-다시 시도해주세요.","cn":"已超过可注册时间。
-请重试。"},{"id":"Time Out/cta_restart","kr":"재시작","cn":"重新开始"},{"id":"Time Out/cta_home","kr":"홈으로 가기","cn":"返回首页"},{"id":"Unknown Error/title","kr":"기기 등록에 실패했습니다","cn":"设备注册失败"},{"id":"Unknown Error/desc","kr":"일시적인 문제가 발생했습니다.
-다시 시도해주세요.","cn":"发生了临时性问题。
-请重试。"},{"id":"Unknown Error/cta_restart","kr":"재시작","cn":"重新开始"},{"id":"Unknown Error/cta_home","kr":"홈으로 가기","cn":"返回首页"},{"id":"Error-Restart/title","kr":"안내","cn":"提示"},{"id":"Error-Restart/subtitle","kr":"화면을 나가면 처음부터 다시 진행 해야 합니다. 화면을 나가시겠어요?","cn":"离开此画面将需要从头开始，确定要离开吗？"},{"id":"Error-Restart/btn_cancel","kr":"취소","cn":"取消"},{"id":"Error-Restart/btn_exit","kr":"나가기","cn":"离开"},{"id":"Error-Other Country/title","kr":"등록 불가","cn":"无法注册"},{"id":"Error-Other Country/subtitle","kr":"이 기기는 해당 국가에서 등록할 수 없습니다.","cn":"该设备无法在当前国家/地区注册。"},{"id":"Error-Other Country/btn_confirm","kr":"확인","cn":"确认"},{"id":"Fail/title","kr":"연결에 실패했습니다","cn":"连接失败"},{"id":"Fail/desc","kr":"일시적인 문제가 발생했습니다.
-다시 시도해주세요.","cn":"发生了临时性问题。
-请重试。"},{"id":"Fail/btn_confirm","kr":"확인","cn":"确认"},{"id":"Home/title","kr":"우리집","cn":"我的家"},{"id":"Home/banner_24h","kr":"24시간","cn":"24小时"},{"id":"Home/banner_chatbot","kr":"챗봇 상담 바로가기","cn":"前往聊天机器人咨询"},{"id":"Home/banner_cs","kr":"고객센터 1588-4141","cn":"客服中心 1588-4141"},{"id":"Home/empty_message","kr":"기기를 추가해
-스마트홈을 경험하세요","cn":"添加设备
-体验智能家居"},{"id":"Home/empty_cta","kr":"기기 추가","cn":"添加设备"}];
+const SAMPLE_DATA = [{"id":"QR Guide List/title","kr":"QR코드가 어디 있나요?","cn":"QR码在哪里？"},{"id":"QR Guide List/cta_confirm","kr":"확인","cn":"确认"},{"id":"QR Guide/step1_desc","kr":"도어락의 실내측 하단 커버를 아래쪽으로 밀어 분리해주세요.","cn":"请向下推动门锁室内侧下方盖板将其分离。"},{"id":"QR Guide/step2_desc","kr":"하단에 부착된 QR코드 스티커를 확인 후 스캔해주세요.","cn":"请确认下方贴附的QR码贴纸后进行扫描。"},{"id":"QR Scan/title","kr":"QR코드 스캔하기","cn":"扫描QR码"},{"id":"QR Scan/help","kr":"QR코드가 어디 있나요?","cn":"QR码在哪里？"},{"id":"QR Scan/cta_other","kr":"다른 방법으로 추가","cn":"通过其他方式添加"},{"id":"Detect Device/title","kr":"기기를 연결할까요?","cn":"是否连接设备？"},{"id":"Detect Device/subtitle","kr":"Wi-Fi 환경에서 사용을 권장합니다","cn":"建议在Wi-Fi环境下使用"},{"id":"Detect Device/cta_add","kr":"기기 추가","cn":"添加设备"},{"id":"Permission/title","kr":"기기를 추가하기 위해\n권한을 허용해주세요","cn":"为添加设备\n请允许相关权限"},{"id":"Permission/camera_label","kr":"카메라","cn":"摄像头"},{"id":"Permission/camera_desc","kr":"기기의 QR 코드를 스캔하려면 카메라 권한을 허용해주세요","cn":"扫描设备QR码需允许摄像头权限"},{"id":"Permission/bluetooth_label","kr":"블루투스","cn":"蓝牙"},{"id":"Permission/bluetooth_desc","kr":"주변 기기를 찾으려면 블루투스 권한을 허용해주세요","cn":"查找周边设备需允许蓝牙权限"},{"id":"Permission/cta_continue","kr":"계속","cn":"继续"},{"id":"Permission-OS/alert_title","kr":"Zigbang Smart Home' 에 카메라 접근 권한이 필요합니다.","cn":"\"Zigbang Smart Home\"需要访问摄像头的权限。"},{"id":"Permission-OS/alert_body","kr":"기기를 추가하려면 Zigbang Smart Home 앱의 카메라 권한을 허용해주세요.","cn":"添加设备需允许Zigbang Smart Home应用的摄像头权限。"},{"id":"Permission-OS/btn_deny","kr":"허용 안함","cn":"不允许"},{"id":"Permission-OS/btn_allow","kr":"허용","cn":"允许"},{"id":"Register mode guide/title","kr":"등록 모드 전환하기","cn":"切换到注册模式"},{"id":"Register mode guide/desc","kr":"문을 닫은 상태에서 뒷면 하단에 있는 모듈 커버를 열고 [등록] 버튼을 5초간 눌러주세요.","cn":"关门状态下打开背面下方的模块盖，长按[注册]按钮5秒。"},{"id":"Register mode guide/hint","kr":"등록 모드가 감지되면 다음 화면으로 넘어갑니다","cn":"检测到注册模式后将进入下一画面"},{"id":"Reset guide/title","kr":"공장 초기화가 필요합니다","cn":"需进行恢复出厂设置"},{"id":"Reset guide/desc","kr":"최초 등록 시 공장 초기화를 진행해야 합니다. 문이 열린 상태에서 핀으로 리셋 버튼을 5초간 눌러주세요.","cn":"首次注册时需进行恢复出厂设置。开门状态下用针长按重置按钮5秒。"},{"id":"Reset guide/cta_confirm","kr":"확인","cn":"确认"},{"id":"Wifi Connect/title","kr":"기기에서 Wi-Fi를 연결하세요.","cn":"请在设备上连接Wi-Fi。"},{"id":"Wifi Connect/notification","kr":"해당 기기는 2.4G Wi-Fi로 설정된 경우에만 사용할 수 있습니다.","cn":"该设备仅支持设置为2.4G Wi-Fi时使用。"},{"id":"Wifi Connect/section_recommended","kr":"추천 네트워크","cn":"推荐网络"},{"id":"Wifi Connect/section_network","kr":"네트워크","cn":"网络"},{"id":"Wifi Connect/refresh","kr":"새로 고침","cn":"刷新"},{"id":"Wifi Connect-Password/warning","kr":"Wi-Fi 신호가 약하면 배터리 소모가 증가합니다. 신호 강도 2칸 이상의 Wi-Fi 연결을 권장합니다.","cn":"Wi-Fi信号较弱时会增加电池消耗，建议连接信号强度2格以上的Wi-Fi。"},{"id":"Wifi Connect-Password/sheet_title","kr":"비밀번호 입력","cn":"输入密码"},{"id":"Wifi Connect-Password/cta_continue","kr":"계속","cn":"继续"},{"id":"Wifi Connect-Error/snackbar","kr":"연결에 실패했습니다. Wi-Fi 비밀번호를 다시 확인해주세요.","cn":"连接失败。请重新确认Wi-Fi密码。"},{"id":"Adding/title","kr":"기기 등록 중","cn":"设备注册中"},{"id":"Adding/hint","kr":"도중에 앱을 종료해도 작업은 계속 진행됩니다","cn":"即使中途关闭应用，操作仍会继续"},{"id":"Add Success/title","kr":"기기가 성공적으로 추가되었습니다!","cn":"设备已成功添加！"},{"id":"Add Success/label_name","kr":"기기 이름","cn":"设备名称"},{"id":"Add Success/cta_done","kr":"완료","cn":"完成"},{"id":"Time Out/title","kr":"기기 등록에 실패했습니다","cn":"设备注册失败"},{"id":"Time Out/desc","kr":"등록 가능 시간이 초과되었습니다.\n다시 시도해주세요.","cn":"已超过可注册时间。\n请重试。"},{"id":"Time Out/cta_restart","kr":"재시작","cn":"重新开始"},{"id":"Time Out/cta_home","kr":"홈으로 가기","cn":"返回首页"},{"id":"Unknown Error/title","kr":"기기 등록에 실패했습니다","cn":"设备注册失败"},{"id":"Unknown Error/desc","kr":"일시적인 문제가 발생했습니다.\n다시 시도해주세요.","cn":"发生了临时性问题。\n请重试。"},{"id":"Unknown Error/cta_restart","kr":"재시작","cn":"重新开始"},{"id":"Unknown Error/cta_home","kr":"홈으로 가기","cn":"返回首页"},{"id":"Error-Restart/title","kr":"안내","cn":"提示"},{"id":"Error-Restart/subtitle","kr":"화면을 나가면 처음부터 다시 진행 해야 합니다. 화면을 나가시겠어요?","cn":"离开此画面将需要从头开始，确定要离开吗？"},{"id":"Error-Restart/btn_cancel","kr":"취소","cn":"取消"},{"id":"Error-Restart/btn_exit","kr":"나가기","cn":"离开"},{"id":"Error-Other Country/title","kr":"등록 불가","cn":"无法注册"},{"id":"Error-Other Country/subtitle","kr":"이 기기는 해당 국가에서 등록할 수 없습니다.","cn":"该设备无法在当前国家/地区注册。"},{"id":"Error-Other Country/btn_confirm","kr":"확인","cn":"确认"},{"id":"Fail/title","kr":"연결에 실패했습니다","cn":"连接失败"},{"id":"Fail/desc","kr":"일시적인 문제가 발생했습니다.\n다시 시도해주세요.","cn":"发生了临时性问题。\n请重试。"},{"id":"Fail/btn_confirm","kr":"확인","cn":"确认"},{"id":"Home/title","kr":"우리집","cn":"我的家"},{"id":"Home/banner_24h","kr":"24시간","cn":"24小时"},{"id":"Home/banner_chatbot","kr":"챗봇 상담 바로가기","cn":"前往聊天机器人咨询"},{"id":"Home/banner_cs","kr":"고객센터 1588-4141","cn":"客服中心 1588-4141"},{"id":"Home/empty_message","kr":"기기를 추가해\n스마트홈을 경험하세요","cn":"添加设备\n体验智能家居"},{"id":"Home/empty_cta","kr":"기기 추가","cn":"添加设备"}];
 
 document.getElementById('load-sample').onclick = () => {
   document.getElementById('data').value = JSON.stringify(SAMPLE_DATA, null, 2);
+  document.getElementById('extract-report').style.display = 'none';
+};
+
+document.getElementById('extract').onclick = () => {
+  const scope = document.querySelector('input[name="scope"]:checked').value;
+  parent.postMessage({ pluginMessage: { type: 'extract', scope } }, '*');
 };
 
 function getPayload() {
@@ -197,8 +230,10 @@ function showToast(msg, type) {
   t.textContent = msg;
   t.className = 'toast ' + (type || '');
   t.style.display = 'block';
+  t.onclick = () => { t.style.display = 'none'; };
   clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 5000);
+  const ms = type === 'error' ? 20000 : 5000;
+  window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, ms);
 }
 
 document.getElementById('dry-run').onclick = () => {
@@ -219,16 +254,50 @@ document.getElementById('apply').onclick = () => {
   parent.postMessage({ pluginMessage: { type: 'apply', ...p } }, '*');
 };
 
+function showConfirm(title, body, onOk) {
+  const root = document.getElementById('modal-root');
+  root.innerHTML = '';
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  backdrop.innerHTML =
+    '<div class="modal">' +
+      '<div class="modal-title">' + escapeHtml(title) + '</div>' +
+      '<div class="modal-body">' + escapeHtml(body) + '</div>' +
+      '<div class="modal-actions">' +
+        '<button class="btn" data-act="cancel">취소</button>' +
+        '<button class="btn btn-primary" data-act="ok">확인</button>' +
+      '</div>' +
+    '</div>';
+  const close = () => { root.innerHTML = ''; };
+  backdrop.querySelector('[data-act="cancel"]').onclick = close;
+  backdrop.querySelector('[data-act="ok"]').onclick = () => { close(); onOk(); };
+  backdrop.onclick = (e) => { if (e.target === backdrop) close(); };
+  root.appendChild(backdrop);
+}
+
 document.getElementById('unbind').onclick = () => {
   const mode = document.querySelector('input[name="unbind-mode"]:checked').value;
   const scope = document.querySelector('input[name="scope"]:checked').value;
-  const confirmMsg = mode === 'all'
+  const title = mode === 'all' ? '모든 바인딩 해제' : "'App Strings' 바인딩 해제";
+  const body = mode === 'all'
     ? '범위 내 모든 텍스트 변수 바인딩을 해제합니다.\n다른 collection의 변수도 같이 해제됩니다.\n진행할까요?'
     : "'App Strings' 컬렉션 변수 바인딩만 해제합니다.\n진행할까요?";
-  if (!confirm(confirmMsg)) return;
-  document.getElementById('unbind').disabled = true;
-  document.getElementById('unbind').textContent = '해제 중...';
-  parent.postMessage({ pluginMessage: { type: 'unbind', scope, unbindMode: mode } }, '*');
+  showConfirm(title, body, () => {
+    document.getElementById('unbind').disabled = true;
+    document.getElementById('unbind').textContent = '해제 중...';
+    parent.postMessage({ pluginMessage: { type: 'unbind', scope, unbindMode: mode } }, '*');
+  });
+};
+
+document.getElementById('bind-existing').onclick = () => {
+  const scope = document.querySelector('input[name="scope"]:checked').value;
+  const options = {
+    normalize: document.getElementById('opt-normalize').checked,
+    overwrite: document.getElementById('opt-overwrite').checked,
+  };
+  document.getElementById('bind-existing').disabled = true;
+  document.getElementById('bind-existing').textContent = '바인딩 중...';
+  parent.postMessage({ pluginMessage: { type: 'bind-existing', scope, options } }, '*');
 };
 
 document.getElementById('close').onclick = () => {
@@ -318,6 +387,60 @@ window.onmessage = (event) => {
     );
   }
 
+  if (msg.type === 'extract-result') {
+    const r = msg.result;
+    document.getElementById('data').value = JSON.stringify(r.data, null, 2);
+
+    const reportEl = document.getElementById('extract-report');
+    const parts = ['추출 ' + r.data.length + '개'];
+    if (r.reusedIds && r.reusedIds.length > 0) parts.push(r.reusedIds.length + ' 기존 재사용 (TM)');
+    if (r.avoidedCollisions && r.avoidedCollisions.length > 0) parts.push(r.avoidedCollisions.length + ' 기존 충돌 회피');
+    if (r.consolidated > 0) parts.push(r.consolidated + ' 같은 KR 통합');
+    if (r.skippedBound > 0) parts.push(r.skippedBound + ' 바인딩됨');
+    if (r.skippedEnglish > 0) parts.push(r.skippedEnglish + ' 영문');
+    if (r.skippedChrome > 0) parts.push(r.skippedChrome + ' OS chrome');
+    if (r.skippedNonScreen > 0) parts.push(r.skippedNonScreen + ' 비-화면 frame');
+    if (r.skippedEmpty > 0) parts.push(r.skippedEmpty + ' 빈 텍스트');
+    if (r.mergedScreens && r.mergedScreens.length > 0) parts.push(r.mergedScreens.length + ' 동명 screen 병합');
+    if (r.parentDerivedIds.length > 0) parts.push(r.parentDerivedIds.length + ' 부모명');
+    if (r.fallbackIds.length > 0) parts.push(r.fallbackIds.length + ' 순번 fallback');
+    let html = parts.join(' · ');
+
+    if (r.fallbackIds.length > 0) {
+      html += '<br><span style="color: #d97706;">⚠ 순번 fallback (layer/부모 모두 의미없음 — 추출 후 ID 수동 정리 권장):</span><ul style="margin: 4px 0; padding-left: 16px;">';
+      for (const id of r.fallbackIds.slice(0, 8)) html += '<li>' + escapeHtml(id) + '</li>';
+      if (r.fallbackIds.length > 8) html += '<li>... (' + (r.fallbackIds.length - 8) + '개 더)</li>';
+      html += '</ul>';
+    }
+    if (r.parentDerivedIds.length > 0) {
+      html += '<details style="margin-top: 4px;"><summary style="cursor: pointer; color: var(--figma-color-text-secondary);">부모 컴포넌트명 사용된 ' + r.parentDerivedIds.length + '개 보기</summary><ul style="margin: 4px 0; padding-left: 16px;">';
+      for (const id of r.parentDerivedIds.slice(0, 20)) html += '<li>' + escapeHtml(id) + '</li>';
+      if (r.parentDerivedIds.length > 20) html += '<li>... (' + (r.parentDerivedIds.length - 20) + '개 더)</li>';
+      html += '</ul></details>';
+    }
+    reportEl.innerHTML = html;
+    reportEl.style.display = 'block';
+
+    showToast('추출 완료: ' + r.data.length + '개', 'success');
+  }
+
+  if (msg.type === 'bind-existing-result') {
+    document.getElementById('bind-existing').disabled = false;
+    document.getElementById('bind-existing').textContent = '기존 변수 매칭 바인딩 실행';
+    const r = msg.result;
+    if (r.note) {
+      showToast(r.note, 'error');
+      return;
+    }
+    const parts = [r.bound + '개 바인딩'];
+    if (r.skippedAlready > 0) parts.push(r.skippedAlready + ' 이미 매칭됨');
+    if (r.skippedConflict > 0) parts.push(r.skippedConflict + ' 다른 변수 (overwrite off)');
+    if (r.skippedNoMatch > 0) parts.push(r.skippedNoMatch + ' 매칭 없음');
+    if (r.fontFailed > 0) parts.push(r.fontFailed + ' 폰트 실패');
+    if (r.screensSeen !== r.screensMatched) parts.push('screen ' + r.screensMatched + '/' + r.screensSeen + ' 매칭');
+    showToast(parts.join(' · '), 'success');
+  }
+
   if (msg.type === 'unbind-result') {
     document.getElementById('unbind').disabled = false;
     document.getElementById('unbind').textContent = '기존 바인딩 해제 실행';
@@ -336,6 +459,8 @@ window.onmessage = (event) => {
     document.getElementById('apply').textContent = 'Apply';
     document.getElementById('unbind').disabled = false;
     document.getElementById('unbind').textContent = '기존 바인딩 해제 실행';
+    document.getElementById('bind-existing').disabled = false;
+    document.getElementById('bind-existing').textContent = '기존 변수 매칭 바인딩 실행';
     showToast(msg.message, 'error');
   }
 };
