@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 12px;
+    margin: 0;
+    padding: 16px;
+    background: var(--figma-color-bg);
+    color: var(--figma-color-text);
+  }
+  h2 { font-size: 14px; margin: 0 0 4px; font-weight: 600; }
+  .subtitle { font-size: 11px; color: var(--figma-color-text-secondary); margin-bottom: 16px; }
+  h3 {
+    font-size: 10px; margin: 16px 0 6px; font-weight: 600;
+    color: var(--figma-color-text-secondary);
+    text-transform: uppercase; letter-spacing: 0.6px;
+  }
+  textarea {
+    width: 100%; min-height: 100px; max-height: 200px;
+    padding: 8px;
+    font-family: 'SF Mono', Monaco, 'Courier New', monospace;
+    font-size: 10px; line-height: 1.5;
+    border: 1px solid var(--figma-color-border);
+    border-radius: 4px;
+    background: var(--figma-color-bg-secondary);
+    color: var(--figma-color-text);
+    resize: vertical;
+  }
+  textarea:focus { outline: none; border-color: var(--figma-color-border-brand); }
+  .btn {
+    padding: 6px 12px;
+    border: 1px solid var(--figma-color-border);
+    border-radius: 4px;
+    background: var(--figma-color-bg);
+    color: var(--figma-color-text);
+    cursor: pointer;
+    font-size: 11px;
+    font-family: inherit;
+  }
+  .btn:hover { background: var(--figma-color-bg-hover); }
+  .btn-primary {
+    background: var(--figma-color-bg-brand);
+    color: var(--figma-color-text-onbrand);
+    border-color: var(--figma-color-bg-brand);
+  }
+  .btn-primary:hover { background: var(--figma-color-bg-brand-hover); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .radio-group, .checkbox-group { display: flex; flex-direction: column; gap: 6px; }
+  .radio-row, .checkbox-row { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 11px; }
+  input[type="radio"], input[type="checkbox"] { cursor: pointer; margin: 0; }
+  .report {
+    background: var(--figma-color-bg-secondary);
+    border-radius: 4px;
+    padding: 10px;
+    font-size: 11px;
+  }
+  .report-row {
+    display: flex; justify-content: space-between;
+    padding: 3px 0;
+  }
+  .report-row .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .report-row.warn .v { color: #d97706; }
+  .report-row.bad .v { color: #dc2626; }
+  .report-details {
+    margin-top: 8px;
+    padding: 8px;
+    background: var(--figma-color-bg);
+    border-radius: 4px;
+    font-family: 'SF Mono', monospace;
+    font-size: 10px;
+    max-height: 180px;
+    overflow-y: auto;
+    line-height: 1.5;
+  }
+  .report-details ul { margin: 4px 0; padding-left: 16px; }
+  .report-details strong { display: block; margin-top: 6px; }
+  .report-details strong:first-child { margin-top: 0; }
+  .footer {
+    display: flex;
+    gap: 6px;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--figma-color-border);
+  }
+  .toast {
+    position: fixed;
+    top: 8px; left: 8px; right: 8px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-size: 11px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    z-index: 100;
+  }
+  .toast.error { background: #fee; color: #c00; border: 1px solid #fcc; }
+  .toast.success { background: #efe; color: #060; border: 1px solid #cfc; }
+  .helper { font-size: 10px; color: var(--figma-color-text-secondary); margin-top: 4px; }
+  .link {
+    font-size: 10px;
+    color: var(--figma-color-text-brand);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .link:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+
+<h2>String Variables KR-CN</h2>
+<div class="subtitle">JSON 데이터로 Figma Variables 생성 + 텍스트 자동 바인딩</div>
+
+<h3>1. Variable 데이터 (JSON array)</h3>
+<textarea id="data" placeholder='[{"id": "screenName/component/name", "kr": "한국어", "cn": "中文"}, ...]'></textarea>
+<div class="helper">
+  <a class="link" id="load-sample">샘플 데이터 로드</a>
+</div>
+
+<h3>2. Scope</h3>
+<div class="radio-group">
+  <label class="radio-row"><input type="radio" name="scope" value="selection" checked> Selection (선택한 frame들만)</label>
+  <label class="radio-row"><input type="radio" name="scope" value="section"> Section (선택한 노드가 속한 section 전체)</label>
+  <label class="radio-row"><input type="radio" name="scope" value="page"> Page (현재 페이지 전체)</label>
+</div>
+
+<h3>3. Options</h3>
+<div class="checkbox-group">
+  <label class="checkbox-row"><input type="checkbox" id="opt-normalize" checked> 공백/특수문자 normalize (매칭 시 trim + full-width 변환)</label>
+  <label class="checkbox-row"><input type="checkbox" id="opt-overwrite" checked> 충돌 시 overwrite (다른 변수가 바인딩되어 있어도 교체)</label>
+</div>
+
+<h3>4. 기존 바인딩 해제 (선택, Apply 전에)</h3>
+<div class="helper" style="margin-bottom: 8px;">
+  텍스트에 이미 다른 변수가 바인딩되어 있으면 plugin이 매칭하지 못합니다. 먼저 해제 후 Dry run/Apply.
+</div>
+<div class="radio-group" style="margin-bottom: 8px;">
+  <label class="radio-row"><input type="radio" name="unbind-mode" value="ours" checked> 'App Strings' 컬렉션 변수만 해제 (안전)</label>
+  <label class="radio-row"><input type="radio" name="unbind-mode" value="all"> 범위 내 모든 텍스트 변수 바인딩 해제 (공격적)</label>
+</div>
+<button class="btn" id="unbind">기존 바인딩 해제 실행</button>
+
+<h3>5. Dry Run</h3>
+<button class="btn btn-primary" id="dry-run">Dry run 실행</button>
+
+<div id="report-area" style="display: none; margin-top: 12px;">
+  <div class="report">
+    <div class="report-row"><span>Variables to create</span><span class="v" id="r-create">0</span></div>
+    <div class="report-row"><span>Variables to update</span><span class="v" id="r-update">0</span></div>
+    <div class="report-row"><span>Bindings to apply</span><span class="v" id="r-apply">0</span></div>
+    <div class="report-row warn"><span>Unmatched (못 찾은 텍스트)</span><span class="v" id="r-unmatched">0</span></div>
+    <div class="report-row warn"><span>Duplicates (같은 screen 중복 KR)</span><span class="v" id="r-dup">0</span></div>
+    <div style="margin-top: 6px;"><a class="link" id="show-details">상세 보기 ▾</a></div>
+    <div id="details" class="report-details" style="display: none;"></div>
+  </div>
+</div>
+
+<div class="footer">
+  <button class="btn btn-primary" id="apply" disabled>Apply</button>
+  <button class="btn" id="close">닫기</button>
+</div>
+
+<div id="toast" class="toast" style="display: none;"></div>
+
+<script>
+// === Sample data (embedded) ===
+const SAMPLE_DATA = [{"id":"QR Guide List/title","kr":"QR코드가 어디 있나요?","cn":"QR码在哪里？"},{"id":"QR Guide List/cta_confirm","kr":"확인","cn":"确认"},{"id":"QR Guide/step1_desc","kr":"도어락의 실내측 하단 커버를 아래쪽으로 밀어 분리해주세요.","cn":"请向下推动门锁室内侧下方盖板将其分离。"},{"id":"QR Guide/step2_desc","kr":"하단에 부착된 QR코드 스티커를 확인 후 스캔해주세요.","cn":"请确认下方贴附的QR码贴纸后进行扫描。"},{"id":"QR Scan/title","kr":"QR코드 스캔하기","cn":"扫描QR码"},{"id":"QR Scan/help","kr":"QR코드가 어디 있나요?","cn":"QR码在哪里？"},{"id":"QR Scan/cta_other","kr":"다른 방법으로 추가","cn":"通过其他方式添加"},{"id":"Detect Device/title","kr":"기기를 연결할까요?","cn":"是否连接设备？"},{"id":"Detect Device/subtitle","kr":"Wi-Fi 환경에서 사용을 권장합니다","cn":"建议在Wi-Fi环境下使用"},{"id":"Detect Device/cta_add","kr":"기기 추가","cn":"添加设备"},{"id":"Permission/title","kr":"기기를 추가하기 위해
+권한을 허용해주세요","cn":"为添加设备
+请允许相关权限"},{"id":"Permission/camera_label","kr":"카메라","cn":"摄像头"},{"id":"Permission/camera_desc","kr":"기기의 QR 코드를 스캔하려면 카메라 권한을 허용해주세요","cn":"扫描设备QR码需允许摄像头权限"},{"id":"Permission/bluetooth_label","kr":"블루투스","cn":"蓝牙"},{"id":"Permission/bluetooth_desc","kr":"주변 기기를 찾으려면 블루투스 권한을 허용해주세요","cn":"查找周边设备需允许蓝牙权限"},{"id":"Permission/cta_continue","kr":"계속","cn":"继续"},{"id":"Permission-OS/alert_title","kr":"Zigbang Smart Home' 에 카메라 접근 권한이 필요합니다.","cn":"\"Zigbang Smart Home\"需要访问摄像头的权限。"},{"id":"Permission-OS/alert_body","kr":"기기를 추가하려면 Zigbang Smart Home 앱의 카메라 권한을 허용해주세요.","cn":"添加设备需允许Zigbang Smart Home应用的摄像头权限。"},{"id":"Permission-OS/btn_deny","kr":"허용 안함","cn":"不允许"},{"id":"Permission-OS/btn_allow","kr":"허용","cn":"允许"},{"id":"Register mode guide/title","kr":"등록 모드 전환하기","cn":"切换到注册模式"},{"id":"Register mode guide/desc","kr":"문을 닫은 상태에서 뒷면 하단에 있는 모듈 커버를 열고 [등록] 버튼을 5초간 눌러주세요.","cn":"关门状态下打开背面下方的模块盖，长按[注册]按钮5秒。"},{"id":"Register mode guide/hint","kr":"등록 모드가 감지되면 다음 화면으로 넘어갑니다","cn":"检测到注册模式后将进入下一画面"},{"id":"Reset guide/title","kr":"공장 초기화가 필요합니다","cn":"需进行恢复出厂设置"},{"id":"Reset guide/desc","kr":"최초 등록 시 공장 초기화를 진행해야 합니다. 문이 열린 상태에서 핀으로 리셋 버튼을 5초간 눌러주세요.","cn":"首次注册时需进行恢复出厂设置。开门状态下用针长按重置按钮5秒。"},{"id":"Reset guide/cta_confirm","kr":"확인","cn":"确认"},{"id":"Wifi Connect/title","kr":"기기에서 Wi-Fi를 연결하세요.","cn":"请在设备上连接Wi-Fi。"},{"id":"Wifi Connect/notification","kr":"해당 기기는 2.4G Wi-Fi로 설정된 경우에만 사용할 수 있습니다.","cn":"该设备仅支持设置为2.4G Wi-Fi时使用。"},{"id":"Wifi Connect/section_recommended","kr":"추천 네트워크","cn":"推荐网络"},{"id":"Wifi Connect/section_network","kr":"네트워크","cn":"网络"},{"id":"Wifi Connect/refresh","kr":"새로 고침","cn":"刷新"},{"id":"Wifi Connect-Password/warning","kr":"Wi-Fi 신호가 약하면 배터리 소모가 증가합니다. 신호 강도 2칸 이상의 Wi-Fi 연결을 권장합니다.","cn":"Wi-Fi信号较弱时会增加电池消耗，建议连接信号强度2格以上的Wi-Fi。"},{"id":"Wifi Connect-Password/sheet_title","kr":"비밀번호 입력","cn":"输入密码"},{"id":"Wifi Connect-Password/cta_continue","kr":"계속","cn":"继续"},{"id":"Wifi Connect-Error/snackbar","kr":"연결에 실패했습니다. Wi-Fi 비밀번호를 다시 확인해주세요.","cn":"连接失败。请重新确认Wi-Fi密码。"},{"id":"Adding/title","kr":"기기 등록 중","cn":"设备注册中"},{"id":"Adding/hint","kr":"도중에 앱을 종료해도 작업은 계속 진행됩니다","cn":"即使中途关闭应用，操作仍会继续"},{"id":"Add Success/title","kr":"기기가 성공적으로 추가되었습니다!","cn":"设备已成功添加！"},{"id":"Add Success/label_name","kr":"기기 이름","cn":"设备名称"},{"id":"Add Success/cta_done","kr":"완료","cn":"完成"},{"id":"Time Out/title","kr":"기기 등록에 실패했습니다","cn":"设备注册失败"},{"id":"Time Out/desc","kr":"등록 가능 시간이 초과되었습니다.
+다시 시도해주세요.","cn":"已超过可注册时间。
+请重试。"},{"id":"Time Out/cta_restart","kr":"재시작","cn":"重新开始"},{"id":"Time Out/cta_home","kr":"홈으로 가기","cn":"返回首页"},{"id":"Unknown Error/title","kr":"기기 등록에 실패했습니다","cn":"设备注册失败"},{"id":"Unknown Error/desc","kr":"일시적인 문제가 발생했습니다.
+다시 시도해주세요.","cn":"发生了临时性问题。
+请重试。"},{"id":"Unknown Error/cta_restart","kr":"재시작","cn":"重新开始"},{"id":"Unknown Error/cta_home","kr":"홈으로 가기","cn":"返回首页"},{"id":"Error-Restart/title","kr":"안내","cn":"提示"},{"id":"Error-Restart/subtitle","kr":"화면을 나가면 처음부터 다시 진행 해야 합니다. 화면을 나가시겠어요?","cn":"离开此画面将需要从头开始，确定要离开吗？"},{"id":"Error-Restart/btn_cancel","kr":"취소","cn":"取消"},{"id":"Error-Restart/btn_exit","kr":"나가기","cn":"离开"},{"id":"Error-Other Country/title","kr":"등록 불가","cn":"无法注册"},{"id":"Error-Other Country/subtitle","kr":"이 기기는 해당 국가에서 등록할 수 없습니다.","cn":"该设备无法在当前国家/地区注册。"},{"id":"Error-Other Country/btn_confirm","kr":"확인","cn":"确认"},{"id":"Fail/title","kr":"연결에 실패했습니다","cn":"连接失败"},{"id":"Fail/desc","kr":"일시적인 문제가 발생했습니다.
+다시 시도해주세요.","cn":"发生了临时性问题。
+请重试。"},{"id":"Fail/btn_confirm","kr":"확인","cn":"确认"},{"id":"Home/title","kr":"우리집","cn":"我的家"},{"id":"Home/banner_24h","kr":"24시간","cn":"24小时"},{"id":"Home/banner_chatbot","kr":"챗봇 상담 바로가기","cn":"前往聊天机器人咨询"},{"id":"Home/banner_cs","kr":"고객센터 1588-4141","cn":"客服中心 1588-4141"},{"id":"Home/empty_message","kr":"기기를 추가해
+스마트홈을 경험하세요","cn":"添加设备
+体验智能家居"},{"id":"Home/empty_cta","kr":"기기 추가","cn":"添加设备"}];
+
+document.getElementById('load-sample').onclick = () => {
+  document.getElementById('data').value = JSON.stringify(SAMPLE_DATA, null, 2);
+};
+
+function getPayload() {
+  return {
+    data: document.getElementById('data').value,
+    scope: document.querySelector('input[name="scope"]:checked').value,
+    options: {
+      normalize: document.getElementById('opt-normalize').checked,
+      overwrite: document.getElementById('opt-overwrite').checked,
+    },
+  };
+}
+
+function showToast(msg, type) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast ' + (type || '');
+  t.style.display = 'block';
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 5000);
+}
+
+document.getElementById('dry-run').onclick = () => {
+  const p = getPayload();
+  if (!p.data.trim()) {
+    showToast('JSON 데이터 입력 필요', 'error');
+    return;
+  }
+  document.getElementById('dry-run').disabled = true;
+  document.getElementById('dry-run').textContent = '실행 중...';
+  parent.postMessage({ pluginMessage: { type: 'dry-run', ...p } }, '*');
+};
+
+document.getElementById('apply').onclick = () => {
+  const p = getPayload();
+  document.getElementById('apply').disabled = true;
+  document.getElementById('apply').textContent = '적용 중...';
+  parent.postMessage({ pluginMessage: { type: 'apply', ...p } }, '*');
+};
+
+document.getElementById('unbind').onclick = () => {
+  const mode = document.querySelector('input[name="unbind-mode"]:checked').value;
+  const scope = document.querySelector('input[name="scope"]:checked').value;
+  const confirmMsg = mode === 'all'
+    ? '범위 내 모든 텍스트 변수 바인딩을 해제합니다.\n다른 collection의 변수도 같이 해제됩니다.\n진행할까요?'
+    : "'App Strings' 컬렉션 변수 바인딩만 해제합니다.\n진행할까요?";
+  if (!confirm(confirmMsg)) return;
+  document.getElementById('unbind').disabled = true;
+  document.getElementById('unbind').textContent = '해제 중...';
+  parent.postMessage({ pluginMessage: { type: 'unbind', scope, unbindMode: mode } }, '*');
+};
+
+document.getElementById('close').onclick = () => {
+  parent.postMessage({ pluginMessage: { type: 'close' } }, '*');
+};
+
+document.getElementById('show-details').onclick = (e) => {
+  const d = document.getElementById('details');
+  const isHidden = d.style.display === 'none';
+  d.style.display = isHidden ? 'block' : 'none';
+  e.target.textContent = isHidden ? '상세 숨기기 ▴' : '상세 보기 ▾';
+};
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (m) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[m]);
+}
+
+window.onmessage = (event) => {
+  const msg = event.data.pluginMessage;
+  if (!msg) return;
+
+  if (msg.type === 'dry-run-result') {
+    document.getElementById('dry-run').disabled = false;
+    document.getElementById('dry-run').textContent = 'Dry run 실행';
+
+    const r = msg.report;
+    document.getElementById('report-area').style.display = 'block';
+    document.getElementById('r-create').textContent = r.variablesToCreate.length;
+    document.getElementById('r-update').textContent = r.variablesToUpdate.length;
+    document.getElementById('r-apply').textContent = r.bindingsToApply.length;
+    document.getElementById('r-unmatched').textContent = r.unmatched.length;
+    document.getElementById('r-dup').textContent = r.duplicates.length;
+
+    let html = '';
+    if (!r.collectionExists) {
+      html += '<div>ℹ️ "App Strings" 컬렉션 신규 생성 예정</div>';
+    } else {
+      if (!r.modes.includes('KR')) {
+        html += '<div>⚠️ 첫 mode를 "KR"로 rename 예정</div>';
+      }
+      if (!r.modes.includes('CN')) {
+        html += '<div>⚠️ "CN" 모드 추가 예정 (Professional+ 플랜 필요)</div>';
+      }
+    }
+    if (r.bindingsToApply.length > 0) {
+      const replacing = r.bindingsToApply.filter(b => b.existingBindingId);
+      if (replacing.length > 0) {
+        html += '<strong>다른 변수 바인딩 교체 예정 (' + replacing.length + '):</strong><ul>';
+        for (const b of replacing.slice(0, 10)) {
+          html += '<li>' + escapeHtml(b.id) + ' → "' + escapeHtml(b.nodeName) + '"</li>';
+        }
+        if (replacing.length > 10) html += '<li>... (' + (replacing.length - 10) + '개 더)</li>';
+        html += '</ul>';
+      }
+    }
+    if (r.unmatched.length > 0) {
+      html += '<strong>Unmatched (' + r.unmatched.length + '):</strong><ul>';
+      for (const u of r.unmatched.slice(0, 20)) {
+        html += '<li>' + escapeHtml(u.id) + ' — ' + escapeHtml(u.reason) + '</li>';
+      }
+      if (r.unmatched.length > 20) html += '<li>... (' + (r.unmatched.length - 20) + '개 더)</li>';
+      html += '</ul>';
+    }
+    if (r.duplicates.length > 0) {
+      html += '<strong>Duplicates (같은 screen 안 동일 KR):</strong><ul>';
+      for (const d of r.duplicates) {
+        html += '<li>' + escapeHtml(d.screen) + ': "' + escapeHtml(d.kr) + '" → ' + d.variables.map(escapeHtml).join(', ') + '</li>';
+      }
+      html += '</ul>';
+    }
+    document.getElementById('details').innerHTML = html || '<em>(추가 정보 없음)</em>';
+
+    document.getElementById('apply').disabled = false;
+    showToast('Dry run 완료. 결과 확인 후 Apply', 'success');
+  }
+
+  if (msg.type === 'apply-result') {
+    document.getElementById('apply').disabled = true;
+    document.getElementById('apply').textContent = 'Apply';
+    const r = msg.result;
+    showToast(
+      '완료! Variables: ' + r.variablesCreated + ' 신규 / ' + r.variablesUpdated + ' 업데이트, ' +
+      'Bindings: ' + r.bindingsApplied + ' 적용 / ' + r.bindingsSkipped + ' 스킵',
+      'success'
+    );
+  }
+
+  if (msg.type === 'unbind-result') {
+    document.getElementById('unbind').disabled = false;
+    document.getElementById('unbind').textContent = '기존 바인딩 해제 실행';
+    const r = msg.result;
+    let summary = '해제 완료! ' + r.unbound + '개 unbind';
+    if (r.skipped > 0) summary += ' / ' + r.skipped + '개 스킵 (다른 컬렉션)';
+    if (r.fontFailed > 0) summary += ' / ' + r.fontFailed + '개 실패';
+    if (r.note) summary = r.note;
+    showToast(summary, 'success');
+  }
+
+  if (msg.type === 'error') {
+    document.getElementById('dry-run').disabled = false;
+    document.getElementById('dry-run').textContent = 'Dry run 실행';
+    document.getElementById('apply').disabled = false;
+    document.getElementById('apply').textContent = 'Apply';
+    document.getElementById('unbind').disabled = false;
+    document.getElementById('unbind').textContent = '기존 바인딩 해제 실행';
+    showToast(msg.message, 'error');
+  }
+};
+</script>
+
+</body>
+</html>
